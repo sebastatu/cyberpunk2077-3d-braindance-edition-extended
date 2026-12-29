@@ -507,6 +507,7 @@ EXPORT int Main(HMODULE handle, uint8_t reason, const void *sdk)
     wchar_t target[MAX_PATH], samsung[MAX_PATH];
     if (!default_target(target)) return 1;
     open_log(target);
+    alog("custom controls build: 0.6.2-controls.1; native SR output preserved");
     char b[MAX_PATH * 3];
     alog("==== 3D Braindance Edition auto-setup %s (RED4ext plugin), target %s", BD3D_VERSION_STR, utf8(target, b, sizeof(b)));
     default_samsung_dir(samsung);

@@ -1,5 +1,15 @@
 # Changelog
 
+## Fork changes — controls.1 (based on 0.6.2)
+
+- Add Alt+F3/F4 convergence and Alt+F5/F6 depth adjustments, bounded in 5-percentage-point steps.
+- Consume Alt+F4 in the game's window to prevent the adjustment shortcut from closing the game.
+- Add saved depth/convergence sliders and an aiming-depth slider (20% by default) in Mod Settings.
+- Add a menu reset action and Alt+F7 session reset, retaining native-output selection.
+- Add six camera-control regression tests and LLVM-compatible test jump buffers.
+- Document the fork, MIT attribution, validation limits and reproducible build commands.
+
+
 ## Unreleased
 
 - README and Nexus page, Troubleshooting: on Linux (Proton), run the game in gamescope to get 3D Mode on glasses that

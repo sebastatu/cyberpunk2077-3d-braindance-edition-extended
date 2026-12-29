@@ -1,3 +1,22 @@
+# Braindance SR Controls — sebastatu fork
+
+This is **sebastatu's custom fork** of [vl3c's Cyberpunk 2077 3D: Braindance Edition](https://github.com/vl3c/cyberpunk2077-3d-braindance-edition), based on **0.6.2**. The original project and copyright belong to **vl3c**; the original [MIT license](LICENSE) is retained.
+
+The fork adds depth and convergence sliders and **Alt+F3/F4** and **Alt+F5/F6** shortcuts, a reset control, and modest **20% ADS depth**. It retains upstream's native glasses-free SR output when **Output = Auto** detects the real display SDK. Fixed 3D must be enabled; using an adjustment shortcut enables it for the session.
+
+| Shortcut | Action |
+| --- | --- |
+| Alt+F3 / Alt+F4 | Decrease / increase convergence distance |
+| Alt+F5 / Alt+F6 | Decrease / increase depth |
+| Alt+F7 | Reset stereo adjustments for this session |
+| Ctrl+F8 | Toggle Fixed 3D |
+
+**Keyboard changes are session-only.** Use the sliders in **Mod Settings → 3D Braindance Edition → Apply** to save a setup. Alt+F4 is consumed inside the game rather than closing it. The reset switch restores the adjustment sliders while preserving Output and the Fixed 3D switch.
+
+Read **[custom controls, installation and build instructions](docs/CUSTOM_CONTROLS.md)** for details. This is a custom build, not an official upstream release. Native regression tests pass; visual quality and the reset menu still need confirmation in game on each display.
+
+---
+
 # Cyberpunk 2077 3D: Braindance Edition (3DBD)
 
 ![Cyberpunk 2077 3D: Braindance Edition](docs/promo.jpg)
@@ -109,8 +128,7 @@ screen makes distant things need your eyes to turn outward. If your eyes ache, l
 break. On a real 3D screen, a Screen size farther away than you sit brings the world far out of the screen: go past
 100% (see above).
 
-While aiming, the game fades to flat, as it does without Fixed 3D. The HUD stays at the screen's depth, so close things
-come in front of it.
+In this fork, Fixed 3D retains a modest 20% of normal depth while aiming (adjustable with Aiming depth). Set it to 0% for upstream's flat aiming. The HUD stays at the screen's depth, so close things come in front of it.
 
 ## Full SBS
 

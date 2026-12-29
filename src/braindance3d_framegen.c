@@ -416,6 +416,7 @@ static const char AOB_CANVAS_COPY[] = "48 85 C0 0F 84 ?? ?? ?? ?? 48 8D 4C 24 20
 #define FADE_BACK_MS 2000              // after aiming, the fade follows the game's separation back for at most this long,
 #define FADE_RAMP_MS 300               //   then ramps on to 1 over this long
 #define FIXED_SEP_DEFAULT 0.065f       // The eye gap, metres
+#define ADS_DEPTH_DEFAULT 20.0f       // Modest depth while aiming: percent of normal separation.
 #define FIXED_SIZE_DEFAULT 50.0f       // The display size, percent. The page's defaults are the same.
 // How far away Virtual Desktop's cinema screen feels, by V in the headset on 2026-11-02, at its smallest and largest
 // size (V first said 5 or 10 m, then chose 5): Screen size 0% and 100%. The page goes on to DISPLAY_SIZE_MAX on the same
@@ -527,7 +528,10 @@ static struct {
     wchar_t modIni[MAX_PATH];  // Mod Settings' user.ini ("" without a folder)
     FILETIME modIniTime;       // when it was last read
     volatile LONG fixed;       // fixed mode is on
-    volatile float sep, conv;  // the eye gap, the distance from the screen
+    volatile float sep, conv;  // the eye gap, the adjusted distance from the screen
+    volatile float displaySize, depthPercent, convergencePercent, adsDepthPercent;
+    HWND controlsWindow;
+    WNDPROC controlsOriginal;
     int wasActive;             // for the log
     volatile LONG keyTick;     // GetTickCount of the last look at the keys
     int keyDown;               // Ctrl+F8 was down then
@@ -883,7 +887,11 @@ static int keep_in_3d(const uint8_t *var, const char *value, int known)
             "movdqu 0x60(%rsp), %xmm3\nmovdqu 0x70(%rsp), %xmm4\nmovdqu 0x80(%rsp), %xmm5\n"                      \
             "add $0x98, %rsp\npop %r11\npop %r10\npop %r9\npop %r8\npop %rdx\npop %rcx\nret\n.seh_endproc\n")
 
+#ifdef __clang__
+#define HOOK __attribute__((used, noinline)) static
+#else
 #define HOOK __attribute__((used, noinline, noclone)) static // called by name from its thunk
+#endif
 
 // Clears Frame Generation's greyed flag. In the game's code only the 3D Mode handler greys it, so with a setting kept
 // it's choosable again (also after an earlier run greyed it, e.g. under the 0.3.0 rule).
@@ -1792,6 +1800,26 @@ static float stereo_distance(float size)
     return SCREEN_BACK_ROW * (float)pow(SCREEN_FRONT_ROW / SCREEN_BACK_ROW, size / 100.0f);
 }
 
+static float stereo_clamp(float value, float lo, float hi)
+{
+    return !(value >= lo) ? lo : value > hi ? hi : value;
+}
+
+static void stereo_update_convergence(void)
+{
+    stereo.conv = stereo_distance(stereo.displaySize) * (1.0f + stereo.convergencePercent / 100.0f);
+}
+
+static void stereo_reset_adjustments(void)
+{
+    stereo.sep = FIXED_SEP_DEFAULT;
+    stereo.displaySize = FIXED_SIZE_DEFAULT;
+    stereo.depthPercent = 0.0f;
+    stereo.convergencePercent = 0.0f;
+    stereo.adsDepthPercent = ADS_DEPTH_DEFAULT;
+    stereo_update_convergence();
+}
+
 static void stereo_read_settings(void)
 {
     wchar_t v[64];
@@ -1804,10 +1832,16 @@ static void stereo_read_settings(void)
         sep = 0.001f * stereo_float(stereo.modIni, MOD_SETTINGS_SECTION, L"EyeGapMm", 1000.0f * sep, 0.0f, 300.0f);
         size = stereo_float(stereo.modIni, MOD_SETTINGS_SECTION, L"DisplaySize", size, 0.0f, DISPLAY_SIZE_MAX);
     }
-    float conv = stereo_distance(size);
+    stereo.depthPercent = stereo_float(stereo.modIni, MOD_SETTINGS_SECTION, L"DepthPercent", 0.0f, -100.0f, 200.0f);
+    stereo.convergencePercent = stereo_float(stereo.modIni, MOD_SETTINGS_SECTION, L"ConvergencePercent", 0.0f, -90.0f, 300.0f);
+    stereo.adsDepthPercent = stereo_float(stereo.modIni, MOD_SETTINGS_SECTION, L"ADSDepthPercent", ADS_DEPTH_DEFAULT, 0.0f, 50.0f);
     stereo.sep = sep;
-    stereo.conv = conv;
+    stereo.displaySize = size;
+    stereo_update_convergence();
+    float conv = stereo.conv;
     stereo.fixed = fixed;
+    plugin_log(1, "controls: depth %+.0f%%, convergence %+.0f%%, ADS depth %.0f%%; Alt+F3/F4 convergence, Alt+F5/F6 depth, Alt+F7 reset",
+               stereo.depthPercent, stereo.convergencePercent, stereo.adsDepthPercent);
     output_reread(stereo.modIni);
     plugin_log(1, "fixed: settings read: Fixed = %s, eye gap %.1f mm, display size %.0f: distance %.2f m%s",
                fixed ? "on" : "off", 1000.0f * sep, size, conv, applied ? "" : " (nothing applied on the page yet)");
@@ -1933,8 +1967,17 @@ static float stereo_depth(void)
     return s < 0.0f ? 0.0f : s > 2.0f ? 2.0f : s;
 }
 
-// The eye separation in fixed mode: the IPD, scaled by Depth, faded while aiming.
-static float stereo_separation(void) { return stereo.sep * stereo_depth() * stereo_fade(); }
+// Keep the game's smooth ADS transition, ending at a modest depth rather than going fully flat.
+// Aiming must be recognized by the checked game flag before overriding its flat result.
+static float stereo_separation(void)
+{
+    float fade = stereo_fade();
+    if (stereo.fadeChecked && stereo.adsDepthPercent > 0.0f) {
+        float aimDepth = stereo.adsDepthPercent / 100.0f;
+        fade = aimDepth + (1.0f - aimDepth) * fade;
+    }
+    return stereo.sep * stereo_depth() * (1.0f + stereo.depthPercent / 100.0f) * fade;
+}
 
 // The Weapon Depth slider, 0 to 1 (1 if its field's check failed).
 static float stereo_weapon_depth(void)
@@ -2030,6 +2073,61 @@ static int game_in_front(void)
     return pid == GetCurrentProcessId();
 }
 
+// Single source of truth for bounded 5-percent keyboard adjustments. They are session-only;
+// Mod Settings' sliders are the saved values and Apply replaces session adjustments.
+static void stereo_adjust_key(UINT key)
+{
+    if (key == VK_F3 || key == VK_F4)
+        stereo.convergencePercent = stereo_clamp(stereo.convergencePercent + (key == VK_F3 ? -5.0f : 5.0f), -90.0f, 300.0f);
+    else if (key == VK_F5 || key == VK_F6)
+        stereo.depthPercent = stereo_clamp(stereo.depthPercent + (key == VK_F5 ? -5.0f : 5.0f), -100.0f, 200.0f);
+    else if (key == VK_F7)
+        stereo_reset_adjustments();
+    else
+        return;
+    stereo.fixed = 1;
+    stereo_update_convergence();
+    stereo.logTick = (LONG)GetTickCount() - 2000;
+    plugin_log(1, "controls: Alt+F%u: depth %+.0f%%, convergence %+.0f%% (%.3f m), ADS %.0f%%; session values",
+               (unsigned)(key - VK_F1 + 1), stereo.depthPercent, stereo.convergencePercent, stereo.conv, stereo.adsDepthPercent);
+}
+
+static LRESULT CALLBACK stereo_controls_proc(HWND window, UINT message, WPARAM key, LPARAM data)
+{
+    if ((message == WM_SYSKEYDOWN || message == WM_SYSKEYUP) &&
+        (data & ((LPARAM)1 << 29)) && key >= VK_F3 && key <= VK_F7) {
+        if (message == WM_SYSKEYDOWN && game_in_front() && stereo.convOrig &&
+            InterlockedCompareExchange(&stereo.busy, 1, 0) == 0) {
+            DWORD err = GetLastError();
+            stereo_adjust_key((UINT)key);
+            InterlockedExchange(&stereo.busy, 0);
+            SetLastError(err);
+        }
+        return 0; // especially Alt+F4: never pass this chord to DefWindowProc's close action
+    }
+    return CallWindowProcW(stereo.controlsOriginal, window, message, key, data);
+}
+
+static void stereo_install_controls(void)
+{
+    if (stereo.controlsWindow || !stereo.convOrig || !game_in_front()) return;
+    HWND window = GetForegroundWindow();
+    // SetWindowLongPtr works across threads within this process. No other app is subclassed.
+    WNDPROC original = (WNDPROC)GetWindowLongPtrW(window, GWLP_WNDPROC);
+    if (!original || original == stereo_controls_proc) return;
+    stereo.controlsOriginal = original;
+    SetLastError(0);
+    LONG_PTR previous = SetWindowLongPtrW(window, GWLP_WNDPROC, (LONG_PTR)stereo_controls_proc);
+    if (!previous) {
+        plugin_log(1, "controls: could not install keyboard handling (error %lu)", (unsigned long)GetLastError());
+        stereo.controlsOriginal = NULL;
+        return;
+    }
+    stereo.controlsOriginal = (WNDPROC)previous;
+    stereo.controlsWindow = window;
+    plugin_log(1, "controls: Alt+F3/F4 convergence, Alt+F5/F6 depth, Alt+F7 defaults (Alt+F4 close suppressed in game)");
+}
+
 // Looks at the keys about 30 times a second (the separation is read about 1000 times).
 static void stereo_hotkey(void)
 {
@@ -2037,6 +2135,7 @@ static void stereo_hotkey(void)
     if (!stereo.convOrig || (DWORD)(now - last) < 30 || InterlockedCompareExchange(&stereo.keyTick, now, last) != last) return;
     if (InterlockedCompareExchange(&stereo.busy, 1, 0) != 0) return;
     DWORD err = GetLastError();
+    stereo_install_controls();
     int down = (GetAsyncKeyState(VK_F8) & 0x8000) && (GetAsyncKeyState(VK_CONTROL) & 0x8000);
     LONG fixed = stereo.fixed;
     stereo_key(down && game_in_front());

@@ -144,7 +144,11 @@ static CRITICAL_SECTION tt_lock;
 static volatile LONG tt_cur_failures;
 static int tt_cur_skipped;
 static char tt_skip_reason[512];
+#ifdef __clang__
+static void *tt_jmp[5];
+#else
 static intptr_t tt_jmp[5];
+#endif
 static DWORD tt_main_thread;
 static const char *tt_cur_name;
 static volatile LONG tt_cur_seq;

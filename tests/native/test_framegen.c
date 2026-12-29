@@ -4185,3 +4185,114 @@ TEST(hud_thunks_have_unwind_info)
 }
 
 int main(int argc, char **argv) { return tt_main(argc, argv); }
+
+
+TEST(custom_controls_hotkeys_change_depth_and_convergence_without_changing_output)
+{
+    stereo_begin();
+    stereo.displaySize = 50.0f;
+    framegen_set_output(OUTPUT_MONITOR);
+    stereo_adjust_key(VK_F4);
+    CHECK(near_float(stereo.convergencePercent, 5.0f));
+    CHECK(near_float(stereo.conv, stereo_distance(50.0f) * 1.05f));
+    CHECK_EQ_INT(stereo.fixed, 1);
+    CHECK_EQ_INT(output.monitor, 1);
+    stereo_adjust_key(VK_F3);
+    CHECK(near_float(stereo.convergencePercent, 0.0f));
+    stereo_adjust_key(VK_F6);
+    CHECK(near_float(stereo.depthPercent, 5.0f));
+    CHECK(near_float(stereo_separation(), 0.065f * 1.05f));
+    stereo_adjust_key(VK_F5);
+    CHECK(near_float(stereo.depthPercent, 0.0f));
+    CHECK_EQ_INT(output.monitor, 1);
+}
+
+TEST(custom_controls_adjustments_are_bounded_and_reset_is_neutral)
+{
+    stereo_begin();
+    stereo.displaySize = 50.0f;
+    for (int i = 0; i < 200; ++i) { stereo_adjust_key(VK_F5); stereo_adjust_key(VK_F3); }
+    CHECK(near_float(stereo.depthPercent, -100.0f));
+    CHECK(near_float(stereo.convergencePercent, -90.0f));
+    CHECK(near_float(stereo_separation(), 0.0f));
+    CHECK(stereo.conv > 0.0f);
+    for (int i = 0; i < 200; ++i) { stereo_adjust_key(VK_F6); stereo_adjust_key(VK_F4); }
+    CHECK(near_float(stereo.depthPercent, 200.0f));
+    CHECK(near_float(stereo.convergencePercent, 300.0f));
+    stereo_adjust_key(VK_F7);
+    CHECK(near_float(stereo.depthPercent, 0.0f));
+    CHECK(near_float(stereo.convergencePercent, 0.0f));
+    CHECK(near_float(stereo.adsDepthPercent, 20.0f));
+    CHECK(near_float(stereo.sep, 0.065f));
+    CHECK(near_float(stereo.conv, stereo_distance(50.0f)));
+}
+
+TEST(custom_controls_ads_retains_twenty_percent_and_transitions_smoothly)
+{
+    stereo_begin();
+    stereo.adsDepthPercent = 20.0f;
+    CHECK(near_float(stereo_separation(), 0.065f));
+    f_od[OD_AIM] = 1;
+    OD_SET(OD_SEP, 0.025f);
+    CHECK(near_float(stereo_separation(), 0.065f * 0.6f));
+    OD_SET(OD_SEP, 0.0f);
+    CHECK(near_float(stereo_separation(), 0.065f * 0.2f));
+    stereo.adsDepthPercent = 0.0f;
+    CHECK(near_float(stereo_separation(), 0.0f));
+    stereo.adsDepthPercent = 20.0f;
+    f_od[OD_AIM] = 0;
+    OD_SET(OD_SEP, 0.05f);
+    CHECK(near_float(stereo_separation(), 0.065f));
+}
+
+TEST(custom_controls_ads_does_not_override_an_unrecognized_game_aim_flag)
+{
+    stereo_begin();
+    stereo.fadeChecked = 0;
+    stereo.adsDepthPercent = 20.0f;
+    OD_SET(OD_SEP, 0.0f);
+    CHECK(near_float(stereo_separation(), 0.0f));
+}
+
+static int custom_forwarded;
+static LRESULT CALLBACK custom_original_window(HWND window, UINT message, WPARAM key, LPARAM data)
+{
+    (void)window; (void)message; (void)key; (void)data;
+    ++custom_forwarded;
+    return 77;
+}
+
+TEST(custom_controls_alt_f4_is_consumed_instead_of_forwarded_as_close)
+{
+    stereo_begin();
+    stereo.controlsOriginal = custom_original_window;
+    custom_forwarded = 0;
+    CHECK_EQ_INT((int)stereo_controls_proc(NULL, WM_SYSKEYDOWN, VK_F4, (LPARAM)1 << 29), 0);
+    CHECK_EQ_INT((int)stereo_controls_proc(NULL, WM_SYSKEYUP, VK_F4, (LPARAM)1 << 29), 0);
+    CHECK_EQ_INT(custom_forwarded, 0);
+    CHECK_EQ_INT((int)stereo_controls_proc(NULL, WM_KEYDOWN, VK_F4, 0), 77);
+    CHECK_EQ_INT(custom_forwarded, 1);
+}
+
+TEST(custom_controls_saved_sliders_are_loaded_and_invalid_values_fall_back)
+{
+    stereo_begin();
+    wchar_t dir[MAX_PATH], mod[MAX_PATH];
+    GetTempPathW(MAX_PATH, dir);
+    wcscat(dir, L"bd3d-custom-controls-test");
+    CreateDirectoryW(dir, NULL);
+    _snwprintf(mod, MAX_PATH, L"%ls\\user.ini", dir);
+    wcscpy(stereo.modIni, mod);
+    write_stereo_ini(mod, "[BraindanceFixedStereo]\r\nFixed = true\r\nEyeGapMm = 65\r\nDisplaySize = 50\r\nDepthPercent = 55\r\nConvergencePercent = 50\r\nADSDepthPercent = 20\r\n");
+    stereo_read_settings();
+    CHECK(near_float(stereo.depthPercent, 55.0f));
+    CHECK(near_float(stereo.conv, stereo_distance(50.0f) * 1.5f));
+    CHECK(near_float(stereo.adsDepthPercent, 20.0f));
+    write_stereo_ini(mod, "[BraindanceFixedStereo]\r\nFixed = true\r\nDepthPercent = nan\r\nConvergencePercent = -100\r\nADSDepthPercent = 100\r\n");
+    stereo_read_settings();
+    CHECK(near_float(stereo.depthPercent, 0.0f));
+    CHECK(near_float(stereo.convergencePercent, 0.0f));
+    CHECK(near_float(stereo.adsDepthPercent, 20.0f));
+    DeleteFileW(mod);
+    RemoveDirectoryW(dir);
+}

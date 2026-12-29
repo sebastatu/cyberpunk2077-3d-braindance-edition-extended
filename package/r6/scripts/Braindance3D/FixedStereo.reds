@@ -39,4 +39,66 @@ public class BraindanceFixedStereo {
     @runtimeProperty("ModSettings.displayValues.HalfSBS", "Half SBS")
     @runtimeProperty("ModSettings.displayValues.FullSBS", "Full SBS")
     let Output: BraindanceOutput = BraindanceOutput.Auto;
+
+    @runtimeProperty("ModSettings.mod", "3D Braindance Edition")
+    @runtimeProperty("ModSettings.displayName", "Depth adjustment (%)")
+    @runtimeProperty("ModSettings.description", "Extra depth relative to the game's Depth and your IPD. 0 is unchanged, -100 is flat, +100 doubles depth. Alt+F5 less / Alt+F6 more for this session. Apply saves the slider values.")
+    @runtimeProperty("ModSettings.step", "5.0")
+    @runtimeProperty("ModSettings.min", "-100.0")
+    @runtimeProperty("ModSettings.max", "200.0")
+    let DepthPercent: Float = 0.0;
+
+    @runtimeProperty("ModSettings.mod", "3D Braindance Edition")
+    @runtimeProperty("ModSettings.displayName", "Convergence adjustment (%)")
+    @runtimeProperty("ModSettings.description", "Adjusts the fixed screen-plane distance. 0 uses Screen size; negative is nearer, positive farther. Alt+F3 less / Alt+F4 more for this session. Apply saves the slider values.")
+    @runtimeProperty("ModSettings.step", "5.0")
+    @runtimeProperty("ModSettings.min", "-90.0")
+    @runtimeProperty("ModSettings.max", "300.0")
+    let ConvergencePercent: Float = 0.0;
+
+    @runtimeProperty("ModSettings.mod", "3D Braindance Edition")
+    @runtimeProperty("ModSettings.displayName", "Aiming depth (%)")
+    @runtimeProperty("ModSettings.description", "Depth retained while aiming down sights. 20 gives modest depth; 0 restores the game's flat aiming. Fixed 3D must be enabled.")
+    @runtimeProperty("ModSettings.step", "5.0")
+    @runtimeProperty("ModSettings.min", "0.0")
+    @runtimeProperty("ModSettings.max", "50.0")
+    let ADSDepthPercent: Float = 20.0;
+
+    @runtimeProperty("ModSettings.mod", "3D Braindance Edition")
+    @runtimeProperty("ModSettings.displayName", "Reset 3D adjustments to defaults")
+    @runtimeProperty("ModSettings.description", "Switch on to reset depth, convergence, aiming depth, IPD and screen size, then Apply. Keeps your output format and Fixed 3D switch. Alt+F7 resets them for this session.")
+    let ResetToDefaults: Bool = false;
+}
+
+// Consume the reset switch in the menu, updating the real variables before Apply.
+// Existing Mod Settings notifications refresh each slider; the output choice is untouched.
+@addField(ModStngsMainGameController)
+private let braindanceResetBusy: Bool;
+
+@wrapMethod(ModStngsMainGameController)
+public func OnModVariableChangeRequested(groupPath: CName, varName: CName) -> Void {
+    if !this.braindanceResetBusy && Equals(groupPath, n"/mods/3D Braindance Edition/BraindanceFixedStereo") && Equals(varName, n"ResetToDefaults") {
+        this.braindanceResetBusy = true;
+        let vars = ModSettings.GetVars(n"3D Braindance Edition", n"None");
+        let resetRequested: Bool = false;
+        for v in vars {
+            if Equals(v.GetName(), n"ResetToDefaults") {
+                let flag = v as ModConfigVarBool;
+                if IsDefined(flag) {
+                    resetRequested = flag.GetValue();
+                    flag.SetValue(false);
+                }
+            }
+        }
+        if resetRequested {
+            for v in vars {
+                let slider = v as ModConfigVarFloat;
+                if IsDefined(slider) {
+                    slider.SetValue(slider.GetDefaultValue());
+                }
+            }
+        }
+        this.braindanceResetBusy = false;
+    }
+    wrappedMethod(groupPath, varName);
 }
