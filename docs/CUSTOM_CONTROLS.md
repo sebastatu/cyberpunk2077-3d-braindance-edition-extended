@@ -1,6 +1,6 @@
-# Custom SR stereo controls
+# 3D Braindance Edition Extended — custom controls
 
-This fork extends upstream Braindance 0.6.2 for Cyberpunk 2077 **2.51**. Credit for the stereo renderer integration, SDK stand-in, hooks and upstream project goes to **vl3c**. The root MIT license and upstream history are preserved.
+This fork extends upstream Braindance 0.6.2 for Cyberpunk 2077 **2.51**. Credit for the stereo renderer integration, SDK stand-in, hooks and upstream project goes to **vl3c**. Original project: https://github.com/vl3c/cyberpunk2077-3d-braindance-edition . Fork: https://github.com/sebastatu/cyberpunk2077-3d-braindance-edition-extended . The root MIT license and upstream history are preserved.
 
 ## Requirements and installation
 
@@ -54,9 +54,11 @@ For a portable Windows LLVM-MinGW compiler, use the repository-local Python help
 python tools/build-controls.py --compiler-bin "C:/path/to/llvm-mingw/bin" --test --package
 ```
 
-It builds the plugin and SDK stand-in, runs the camera-hook test suite when `--test` is set, and creates `dist/Braindance-0.6.2-custom-controls.zip` with the plugin, menu script, instructions and MIT license when `--package` is set. That zip is an **add-on for an existing upstream 0.6.2 installation**, not a complete first-time installer. The helper does not download tools or install anything into the game.
+It builds the plugin and SDK stand-in, runs the camera-hook test suite when `--test` is set, and creates `dist/Braindance-Extended-0.6.2-controls.1.zip` with the plugin, menu script, instructions, the original MIT license and compiler-runtime license notices when `--package` is set. That zip is an **add-on for an existing upstream 0.6.2 installation**, not a complete first-time installer. The helper does not download tools or install anything into the game.
 
 ## Validation and limits
+
+The detected installation used for preparation has Cyberpunk 2077 **2.51**, RED4ext **1.32.3**, Mod Settings **0.2.39**, Codeware **1.23.1**, ArchiveXL **1.29.5**, TweakXL **1.13.2**, and Cyber Engine Tweaks **1.40.0**. The menu type-check used REDscript **0.5.32**. These are detected/compilation-validation versions, not a claim that the new custom controls have already been visually tested in game.
 
 - 191 native camera/frame-generation/weapon/HUD tests passed locally with LLVM-MinGW 20261215 (x86_64 UCRT), including six new tests for control bounds, reset values, ADS transitions, native-output preservation, saved values and Alt+F4 consumption.
 - The menu script was incrementally type-checked with REDscript 0.5.32 against cached installed game/framework types. This checks script compilation, not the interactive reset workflow.
@@ -64,3 +66,9 @@ It builds the plugin and SDK stand-in, runs the camera-hook test suite when `--t
 - `tests/native/tinytest.h` has a small conditional adjustment for LLVM's builtin jump-buffer type. The GCC path is unchanged.
 
 The custom source is based on tag `v0.6.2` (`4513c487cb1d8358dcd76eeffcb240ddf862add8`); this fork also retains later upstream documentation commits. The DLL keeps the upstream numeric compatibility version 0.6.2 and records `0.6.2-controls.1` in its setup log.
+
+## Prepared release status
+
+A future custom release can use the distinct tag **`v0.6.2-extended.1`**, separate from upstream's `v0.6.2`. The source commit and package checksum must be recorded with that release. The local compiled add-on has been prepared and audited; no GitHub Release or release tag has been published as part of creating this fork.
+
+The add-on DLL and menu script were compared byte for byte with the working installed custom build. Packaging does not modify the installation. The source repository excludes user settings, logs, credentials and proprietary game files. The add-on ZIP excludes vendor SDK binaries; it requires the real display SDK already installed separately. See [third-party notices](../THIRD_PARTY_NOTICES.md) for the build runtime notices retained with the package.

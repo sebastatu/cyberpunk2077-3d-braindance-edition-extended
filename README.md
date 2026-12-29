@@ -1,4 +1,4 @@
-# Braindance SR Controls — sebastatu fork
+# 3D Braindance Edition Extended
 
 This is **sebastatu's custom fork** of [vl3c's Cyberpunk 2077 3D: Braindance Edition](https://github.com/vl3c/cyberpunk2077-3d-braindance-edition), based on **0.6.2**. The original project and copyright belong to **vl3c**; the original [MIT license](LICENSE) is retained.
 

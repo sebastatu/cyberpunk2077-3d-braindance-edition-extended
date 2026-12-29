@@ -51,14 +51,17 @@ def main():
              'tests/native/test_framegen.c', '-luser32', '-ladvapi32', '-lversion', '-lole32'])
         run([root / 'build/tests/test_framegen.exe'])
     if args.package:
-        archive = root / 'dist/Braindance-0.6.2-custom-controls.zip'
+        archive = root / 'dist/Braindance-Extended-0.6.2-controls.1.zip'
         archive.parent.mkdir(parents=True, exist_ok=True)
         entries = {
             'red4ext/plugins/Braindance3D/Braindance3D.dll': root / 'build/Braindance3D.dll',
             'r6/scripts/Braindance3D/FixedStereo.reds': root / 'package/r6/scripts/Braindance3D/FixedStereo.reds',
             'Braindance-custom-controls.md': root / 'docs/CUSTOM_CONTROLS.md',
             'LICENSE': root / 'LICENSE',
+            'THIRD_PARTY_NOTICES.md': root / 'THIRD_PARTY_NOTICES.md',
         }
+        for notice in (root / 'licenses').glob('*.txt'):
+            entries['licenses/' + notice.name] = notice
         with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as z:
             for name, source in entries.items():
                 z.write(source, name)
